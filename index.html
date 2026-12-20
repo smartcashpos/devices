@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>أكواد الأجهزة</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+:root{--bg:#0b1020;--card:#121a2e;--line:#22304f;--ink:#e8edf7;--mut:#8a97b4;--pri:#f97316;--ok:#22c55e;--bad:#f43f5e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:15px}
+.wrap{max-width:760px;margin:0 auto;padding:18px 14px 60px}
+h1{font-size:20px;margin:6px 0 16px;display:flex;align-items:center;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+label{display:block;color:var(--mut);font-size:13px;margin-bottom:8px}
+input{width:100%;margin-top:4px;background:#0d1426;border:1px solid var(--line);color:var(--ink);border-radius:11px;padding:11px 12px;font:inherit}
+.btn{border:0;border-radius:11px;padding:11px 16px;font:inherit;font-weight:700;cursor:pointer;background:#1c2742;color:var(--ink)}
+.btn.pri{background:var(--pri);color:#fff}.btn.sm{padding:7px 11px;font-size:13px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.k{font-family:ui-monospace,monospace;font-weight:700;letter-spacing:1.5px;font-size:16px}
+.tag{display:inline-block;font-size:11.5px;padding:2px 8px;border-radius:99px;margin-inline-start:6px}
+.mut{color:var(--mut);font-size:12.5px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.kpi{background:#0d1426;border-radius:12px;padding:10px}.kpi b{font-size:22px;display:block}
+.big{background:#1a1408;border:2px solid #fbbf24;border-radius:14px;padding:14px;text-align:center;margin:10px 0}
+.big .k{font-size:26px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(120px);background:#1c2742;padding:11px 18px;border-radius:12px;transition:.25s;opacity:0}
+#toast.on{transform:translateX(-50%);opacity:1}#toast.bad{background:var(--bad)}
+.hide{display:none}
+@media(max-width:560px){.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔑 أكواد أجهزة الكاشير</h1>
+
+  <div id="vLogin" class="card hide">
+    <h2>دخول</h2>
+    <form id="fLogin">
+      <label>البريد<input name="email" type="email" dir="ltr" required autocomplete="username"></label>
+      <label>كلمة السر<input name="password" type="password" dir="ltr" required autocomplete="current-password"></label>
+      <button class="btn pri" style="width:100%">دخول</button>
+      <p class="mut" id="lErr"></p>
+    </form>
+  </div>
+
+  <div id="vApp" class="hide">
+    <div class="card">
+      <h2>رسوم إضافة جهاز وطريقة الدفع</h2>
+      <p class="mut" style="margin-top:-4px">هاي بتطلع للمحل لما يكبس "ربط" لجهاز جديد.</p>
+      <div class="grid">
+        <label>الرسوم (دينار)<input id="cFee" dir="ltr"></label>
+        <label>الكليك<input id="cCliq" dir="ltr"></label>
+        <label>الواتساب<input id="cWa" dir="ltr"></label>
+      </div>
+      <button class="btn pri" onclick="saveCfg()">حفظ</button>
+    </div>
+    <div id="stores"></div>
+    <p style="text-align:center"><button class="btn sm" onclick="logout()">تسجيل خروج</button></p>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+const sb = supabase.createClient('https://rkvfcedhojgjzeqgbwxq.supabase.co', 'sb_publishable_reJFAswqU47ViCC_xgNYkA_Masn0XQz');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (m, bad) => { const t = $('toast'); t.textContent = m; t.className = 'on' + (bad ? ' bad' : ''); clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 2600); };
+const ago = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; if (s < 90) return 'هسا'; if (s < 3600) return `قبل ${Math.floor(s/60)} دقيقة`; if (s < 86400) return `قبل ${Math.floor(s/3600)} ساعة`; return new Date(iso).toLocaleDateString('ar-JO'); };
+const copy = t => navigator.clipboard.writeText(t).then(() => toast('تم النسخ'));
+const show = v => { $('vLogin').classList.toggle('hide', v !== 'login'); $('vApp').classList.toggle('hide', v !== 'app'); };
+
+$('fLogin').onsubmit = async e => {
+  e.preventDefault(); const f = new FormData(e.target); $('lErr').textContent = '';
+  const { error } = await sb.auth.signInWithPassword({ email: f.get('email').trim(), password: f.get('password') });
+  if (error) return $('lErr').textContent = 'البريد أو كلمة السر غلط';
+  load();
+};
+window.logout = async () => { await sb.auth.signOut(); show('login'); };
+
+let lastKey = {};
+async function load(){
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show('login');
+  const { data, error } = await sb.rpc('mall_admin_overview');
+  if (error) { if (/not_admin/.test(error.message)) { toast('هالحساب مش حساب المدير', true); await sb.auth.signOut(); return show('login'); } return toast(error.message, true); }
+  show('app');
+  const c = data.config || {};
+  $('cFee').value = c.fee || '20'; $('cCliq').value = c.cliq || ''; $('cWa').value = c.whatsapp || '';
+  $('stores').innerHTML = (data.stores || []).map((st, i) => {
+    const ready = st.keys.filter(k => !k.used_at), used = st.keys.filter(k => k.used_at);
+    return `<div class="card">
+      <h2>${esc(st.name)} <span class="mut">${esc(st.code)}</span></h2>
+      <div class="grid" style="margin-bottom:12px">
+        <div class="kpi"><span class="mut">أجهزة مربوطة</span><b>${st.devices.length}</b></div>
+        <div class="kpi"><span class="mut">أكواد جاهزة</span><b>${ready.length}</b></div>
+        <div class="kpi"><span class="mut">انستعملت</span><b>${used.length}</b></div>
+      </div>
+      <label>ملاحظة (اختياري)<input id="note${i}" placeholder="مثلاً: دفع 20 دينار كليك"></label>
+      <button class="btn pri" style="width:100%" onclick="newKey('${esc(st.code)}', ${i})">كود جهاز جديد</button>
+      <div id="out${i}">${lastKey[i] ? bigKey(lastKey[i]) : ''}</div>
+      <div style="margin-top:10px">${st.keys.map(k => `<div class="row">
+        <div style="flex:1;min-width:0"><span class="k">${esc(k.key)}</span>${k.used_at ? '<span class="tag" style="background:#334155">انستعمل</span>' : '<span class="tag" style="background:#14532d">جاهز</span>'}
+          <div class="mut">${ago(k.created_at)}${k.note ? ' · ' + esc(k.note) : ''}${k.used_at ? ' · ' + esc(k.branch || '') + ' · ' + esc(k.device || '') : ''}</div></div>
+        ${k.used_at ? '' : `<button class="btn sm" onclick="copy('${esc(k.key)}')">نسخ</button><a class="btn sm" style="text-decoration:none;background:#14532d" target="_blank" rel="noopener" href="${waHref(k.key)}">واتساب</a>`}
+      </div>`).join('') || '<p class="mut">لسا ما طلّعت أكواد</p>'}</div>
+      ${st.devices.length ? `<div style="margin-top:12px"><b style="font-size:14px">الأجهزة</b>${st.devices.map(d => `<div class="row"><div style="flex:1">${esc(d.branch)} · ${esc(d.name)}</div><span class="mut">${d.last_seen ? 'آخر اتصال ' + ago(d.last_seen) : 'ما اتصل'}</span></div>`).join('')}</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="card mut">ما في محلات</div>';
+}
+const waHref = k => 'https://wa.me/?text=' + encodeURIComponent(`كود تفعيل الجهاز الجديد: ${k}\nمن الإعدادات ← ربط الفروع وتطبيق المالك ← ربط`);
+const bigKey = k => `<div class="big"><div class="mut">الكود الجديد</div><div class="k">${esc(k)}</div><div style="margin-top:8px"><button class="btn sm" onclick="copy('${esc(k)}')">نسخ</button> <a class="btn sm" style="text-decoration:none;background:#14532d" target="_blank" rel="noopener" href="${waHref(k)}">واتساب</a></div></div>`;
+window.newKey = async (code, i) => {
+  const { data, error } = await sb.rpc('mall_admin_new_key', { p_store: code, p_note: $('note' + i).value });
+  if (error) return toast(error.message, true);
+  lastKey[i] = data; toast('طلع كود جديد'); load();
+};
+window.saveCfg = async () => {
+  for (const [k, id] of [['fee','cFee'],['cliq','cCliq'],['whatsapp','cWa']]) {
+    const { error } = await sb.rpc('mall_admin_set_config', { p_k: k, p_v: $(id).value });
+    if (error) return toast(error.message, true);
+  }
+  toast('انحفظ ✓'); load();
+};
+load();
+</script>
+</body>
+</html>
